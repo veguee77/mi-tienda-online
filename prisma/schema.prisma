@@ -1,0 +1,80 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Categoria {
+  id          Int        @id @default(autoincrement())
+  nombre      String     @unique
+  slug        String     @unique
+  descripcion String?
+  productos   Producto[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Producto {
+  id             Int         @id @default(autoincrement())
+  sku            String      @unique
+  nombre         String
+  slug           String      @unique
+  descripcion    String?
+  precio         Decimal     @db.Decimal(10, 2)
+  stock          Int         @default(0)
+  imagenUrl      String?
+  imagenPublicId String?
+  activo         Boolean     @default(true)
+  categoriaId    Int
+  categoria      Categoria   @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+  itemsOrden     ItemOrden[]
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([categoriaId])
+  @@index([activo])
+}
+
+enum EstadoOrden {
+  PENDIENTE
+  PAGADA
+  ENVIADA
+  ENTREGADA
+  CANCELADA
+}
+
+model Orden {
+  id              Int         @id @default(autoincrement())
+  numeroOrden     String      @unique
+  clienteNombre   String
+  clienteEmail    String
+  clienteTelefono String?
+  direccionEnvio  String
+  total           Decimal     @db.Decimal(10, 2)
+  estado          EstadoOrden @default(PENDIENTE)
+  referenciaPago  String?
+  items           ItemOrden[]
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([estado])
+  @@index([clienteEmail])
+}
+
+model ItemOrden {
+  id             Int      @id @default(autoincrement())
+  ordenId        Int
+  productoId     Int
+  cantidad       Int
+  precioUnitario Decimal  @db.Decimal(10, 2)
+  subtotal       Decimal  @db.Decimal(10, 2)
+  orden          Orden    @relation(fields: [ordenId], references: [id], onDelete: Cascade)
+  producto       Producto @relation(fields: [productoId], references: [id], onDelete: Restrict)
+
+  @@index([ordenId])
+  @@index([productoId])
+}

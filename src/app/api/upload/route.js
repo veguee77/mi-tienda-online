@@ -1,0 +1,116 @@
+import { NextResponse } from 'next/server';
+import prisma from '@/lib/prisma';
+import { subirImagenCloudinary, eliminarImagenCloudinary } from '@/lib/cloudinary';
+
+const TIPOS_PERMITIDOS = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+const TAMANO_MAXIMO_BYTES = 4 * 1024 * 1024; // 4 MB (seguro para Vercel Functions)
+
+function extraerSkuDesdeNombreArchivo(nombreArchivo) {
+  if (!nombreArchivo) return '';
+  const sinExtension = nombreArchivo.replace(/\.[^/.]+$/, '');
+  return sinExtension.trim().toUpperCase();
+}
+
+export async function POST(request) {
+  try {
+    if (
+      !process.env.CLOUDINARY_CLOUD_NAME ||
+      !process.env.CLOUDINARY_API_KEY ||
+      !process.env.CLOUDINARY_API_SECRET
+    ) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: 'Faltan las variables de Cloudinary en el archivo .env.',
+        },
+        { status: 500 }
+      );
+    }
+
+    const formData = await request.formData();
+    const archivo = formData.get('imagen');
+    const vincularPorSku = formData.get('vincularPorSku') === 'true';
+
+    if (!archivo || typeof archivo === 'string') {
+      return NextResponse.json(
+        { ok: false, error: 'No se recibió ningún archivo de imagen.' },
+        { status: 400 }
+      );
+    }
+
+    if (!TIPOS_PERMITIDOS.includes(archivo.type)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: `Formato no soportado (${archivo.type}). Usa JPG, PNG, WEBP o AVIF.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    if (archivo.size > TAMANO_MAXIMO_BYTES) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: 'La imagen supera el límite de 4 MB permitido por archivo.',
+        },
+        { status: 400 }
+      );
+    }
+
+    const arrayBuffer = await archivo.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+
+    const resultadoCloudinary = await subirImagenCloudinary(buffer, 'mi-tienda-online/productos');
+
+    let productoVinculado = null;
+    const posibleSku = extraerSkuDesdeNombreArchivo(archivo.name);
+
+    if (vincularPorSku && posibleSku) {
+      const productoExistente = await prisma.producto.findUnique({
+        where: { sku: posibleSku },
+      });
+
+      if (productoExistente) {
+        if (
+          productoExistente.imagenPublicId &&
+          productoExistente.imagenPublicId !== resultadoCloudinary.publicId
+        ) {
+          await eliminarImagenCloudinary(productoExistente.imagenPublicId).catch(() => null);
+        }
+
+        const actualizado = await prisma.producto.update({
+          where: { id: productoExistente.id },
+          data: {
+            imagenUrl: resultadoCloudinary.url,
+            imagenPublicId: resultadoCloudinary.publicId,
+          },
+          select: {
+            id: true,
+            sku: true,
+            nombre: true,
+          },
+        });
+
+        productoVinculado = actualizado;
+      }
+    }
+
+    return NextResponse.json(
+      {
+        ok: true,
+        nombreArchivo: archivo.name,
+        url: resultadoCloudinary.url,
+        publicId: resultadoCloudinary.publicId,
+        productoVinculado,
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    console.error('Error en POST /api/upload:', error);
+    return NextResponse.json(
+      { ok: false, error: 'Error al subir la imagen a Cloudinary.' },
+      { status: 500 }
+    );
+  }
+}
