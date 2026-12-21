@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { esAdminAutenticado } from '@/lib/auth';
 
 function generarSlug(texto) {
   return texto
@@ -54,6 +55,13 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
+    if (!(await esAdminAutenticado())) {
+      return NextResponse.json(
+        { ok: false, error: 'No autorizado. Inicia sesión como administrador.' },
+        { status: 401 }
+      );
+    }
+
     const body = await request.json();
     const { sku, nombre, descripcion, precio, stock, categoriaNombre, imagenUrl } = body;
 

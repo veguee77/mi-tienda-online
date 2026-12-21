@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { subirImagenCloudinary, eliminarImagenCloudinary } from '@/lib/cloudinary';
+import { esAdminAutenticado } from '@/lib/auth';
 
 const TIPOS_PERMITIDOS = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
 const TAMANO_MAXIMO_BYTES = 4 * 1024 * 1024; // 4 MB (seguro para Vercel Functions)
@@ -13,6 +14,13 @@ function extraerSkuDesdeNombreArchivo(nombreArchivo) {
 
 export async function POST(request) {
   try {
+    if (!(await esAdminAutenticado())) {
+  return NextResponse.json(
+    { ok: false, error: 'No autorizado. Inicia sesión como administrador.' },
+    { status: 401 }
+    );
+      }
+    
     if (
       !process.env.CLOUDINARY_CLOUD_NAME ||
       !process.env.CLOUDINARY_API_KEY ||

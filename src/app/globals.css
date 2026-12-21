@@ -937,3 +937,13 @@ body {
     align-items: center;
   }
 }
+/* Estilos Login Admin */
+.caja-login {
+  max-width: 440px;
+  margin: 4rem auto;
+}
+
+.boton-logout {
+  color: var(--error-text);
+  border-color: var(--error-bg);
+}

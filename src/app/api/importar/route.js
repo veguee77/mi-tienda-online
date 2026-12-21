@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import * as XLSX from 'xlsx';
 import prisma from '@/lib/prisma';
+import { esAdminAutenticado } from '@/lib/auth';
 
 function generarSlug(texto) {
   return texto
@@ -52,6 +53,13 @@ function parsearActivo(valor) {
 
 export async function POST(request) {
   try {
+    if (!(await esAdminAutenticado())) {
+      return NextResponse.json(
+        { ok: false, error: 'No autorizado. Inicia sesión como administrador.' },
+        { status: 401 }
+      );
+    }
+
     const formData = await request.formData();
     const archivo = formData.get('archivo');
 
