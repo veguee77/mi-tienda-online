@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import * as XLSX from 'xlsx';
+import ListaProductosAdmin from '@/components/ListaProductosAdmin';
 
-export default function PanelImportarAdmin() {
+export default function PanelImportarAdmin({ productosIniciales, errorProductos }) {
   const router = useRouter();
 
   const [archivosImagen, setArchivosImagen] = useState([]);
@@ -101,6 +103,7 @@ export default function PanelImportarAdmin() {
         });
 
         if (respuesta.status === 401) {
+          setSubiendoImagenes(false);
           router.push('/admin/login');
           return;
         }
@@ -138,6 +141,9 @@ export default function PanelImportarAdmin() {
     setArchivosImagen([]);
     e.target.reset();
     setSubiendoImagenes(false);
+    if (nuevosResultados.some((item) => item.ok && item.productoVinculado)) {
+      router.refresh();
+    }
   }
 
   async function copiarUrl(url) {
@@ -192,6 +198,7 @@ export default function PanelImportarAdmin() {
         setResultadoExcel(data);
         setArchivoExcel(null);
         e.target.reset();
+        router.refresh();
       }
     } catch (err) {
       setErrorExcel(err.message || 'Error de conexión al enviar el archivo Excel.');
@@ -209,6 +216,9 @@ export default function PanelImportarAdmin() {
         </div>
 
         <div className="acciones-cabecera">
+          <Link href="/admin/ordenes" className="boton-secundario">
+            Ver órdenes
+          </Link>
           <Link href="/" className="boton-secundario">
             ← Ver Catálogo Público
           </Link>
@@ -260,7 +270,14 @@ export default function PanelImportarAdmin() {
                 <div key={idx} className="item-upload">
                   {item.ok ? (
                     <>
-                      <img src={item.url} alt={item.nombreArchivo} className="miniatura-upload" />
+                      <Image
+                        src={item.url}
+                        alt={item.nombreArchivo}
+                        width={56}
+                        height={56}
+                        unoptimized
+                        className="miniatura-upload"
+                      />
                       <div className="info-upload">
                         <strong>{item.nombreArchivo}</strong>
                         {item.productoVinculado ? (
@@ -362,6 +379,11 @@ export default function PanelImportarAdmin() {
           )}
         </section>
       </div>
+
+      <ListaProductosAdmin
+        productosIniciales={productosIniciales}
+        errorProductos={errorProductos}
+      />
     </main>
   );
 }

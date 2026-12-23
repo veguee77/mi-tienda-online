@@ -12,15 +12,19 @@ function extraerSkuDesdeNombreArchivo(nombreArchivo) {
   return sinExtension.trim().toUpperCase();
 }
 
+function obtenerDetalleError(error) {
+  return error?.message || error?.error?.message || String(error);
+}
+
 export async function POST(request) {
   try {
     if (!(await esAdminAutenticado())) {
-  return NextResponse.json(
-    { ok: false, error: 'No autorizado. Inicia sesión como administrador.' },
-    { status: 401 }
-    );
-      }
-    
+      return NextResponse.json(
+        { ok: false, error: 'No autorizado. Inicia sesión como administrador.' },
+        { status: 401 }
+      );
+    }
+
     if (
       !process.env.CLOUDINARY_CLOUD_NAME ||
       !process.env.CLOUDINARY_API_KEY ||
@@ -69,38 +73,60 @@ export async function POST(request) {
     const arrayBuffer = await archivo.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
-    const resultadoCloudinary = await subirImagenCloudinary(buffer, 'mi-tienda-online/productos');
+    let resultadoCloudinary;
+    try {
+      resultadoCloudinary = await subirImagenCloudinary(buffer, 'mi-tienda-online/productos');
+    } catch (cloudError) {
+      console.error('Error subiendo a Cloudinary:', cloudError);
+      const detalle =
+        process.env.NODE_ENV !== 'production' ? ` (${obtenerDetalleError(cloudError)})` : '';
+      return NextResponse.json(
+        { ok: false, error: `Error al subir la imagen a Cloudinary${detalle}.` },
+        { status: 500 }
+      );
+    }
 
     let productoVinculado = null;
     const posibleSku = extraerSkuDesdeNombreArchivo(archivo.name);
 
     if (vincularPorSku && posibleSku) {
-      const productoExistente = await prisma.producto.findUnique({
-        where: { sku: posibleSku },
-      });
-
-      if (productoExistente) {
-        if (
-          productoExistente.imagenPublicId &&
-          productoExistente.imagenPublicId !== resultadoCloudinary.publicId
-        ) {
-          await eliminarImagenCloudinary(productoExistente.imagenPublicId).catch(() => null);
-        }
-
-        const actualizado = await prisma.producto.update({
-          where: { id: productoExistente.id },
-          data: {
-            imagenUrl: resultadoCloudinary.url,
-            imagenPublicId: resultadoCloudinary.publicId,
-          },
-          select: {
-            id: true,
-            sku: true,
-            nombre: true,
-          },
+      try {
+        const productoExistente = await prisma.producto.findUnique({
+          where: { sku: posibleSku },
         });
 
-        productoVinculado = actualizado;
+        if (productoExistente) {
+          if (
+            productoExistente.imagenPublicId &&
+            productoExistente.imagenPublicId !== resultadoCloudinary.publicId
+          ) {
+            await eliminarImagenCloudinary(productoExistente.imagenPublicId).catch(() => null);
+          }
+
+          productoVinculado = await prisma.producto.update({
+            where: { id: productoExistente.id },
+            data: {
+              imagenUrl: resultadoCloudinary.url,
+              imagenPublicId: resultadoCloudinary.publicId,
+            },
+            select: {
+              id: true,
+              sku: true,
+              nombre: true,
+            },
+          });
+        }
+      } catch (dbError) {
+        console.error('Error vinculando imagen en Neon:', dbError);
+        const detalle =
+          process.env.NODE_ENV !== 'production' ? ` (${obtenerDetalleError(dbError)})` : '';
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `La imagen subió a Cloudinary, pero falló la vinculación en Neon${detalle}.`,
+          },
+          { status: 500 }
+        );
       }
     }
 
@@ -116,8 +142,10 @@ export async function POST(request) {
     );
   } catch (error) {
     console.error('Error en POST /api/upload:', error);
+    const detalle =
+      process.env.NODE_ENV !== 'production' ? ` (${obtenerDetalleError(error)})` : '';
     return NextResponse.json(
-      { ok: false, error: 'Error al subir la imagen a Cloudinary.' },
+      { ok: false, error: `Error interno en /api/upload${detalle}.` },
       { status: 500 }
     );
   }
