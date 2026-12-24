@@ -1458,3 +1458,31 @@ body {
     grid-template-columns: 1fr;
   }
 }
+/* Resultado de Checkout Mercado Pago */
+.resultado-checkout {
+  max-width: 640px;
+  margin: 2rem auto;
+  gap: 1.25rem;
+}
+
+.resumen-resultado-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: #f8fafc;
+}
+
+.acciones-resultado {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .resumen-resultado-grid {
+    grid-template-columns: 1fr;
+  }
+}

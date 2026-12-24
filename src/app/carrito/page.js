@@ -71,6 +71,38 @@ export default function CarritoPage() {
     } finally {
       setEnviando(false);
     }
+    // ... dentro de tu función async de envío del formulario (try { ... })
+
+const respuesta = await fetch('/api/ordenes', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(/* tus datos del carrito */),
+});
+
+const data = await respuesta.json();
+
+if (!respuesta.ok || !data.ok) {
+  throw new Error(data.error || 'No se pudo crear la orden.');
+}
+
+// ↓ El bloque va AQUÍ adentro, no al final del archivo:
+const numeroOrdenCreado = data.orden?.numeroOrden || data.numeroOrden;
+
+const mpRes = await fetch('/api/mercadopago/crear-orden', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ numeroOrden: numeroOrdenCreado }),
+});
+
+const mpData = await mpRes.json();
+
+if (!mpRes.ok || !mpData.ok || !mpData.checkoutUrl) {
+  throw new Error(mpData.error || 'No se pudo redirigir a Mercado Pago.');
+}
+
+vaciarCarrito();
+window.location.href = mpData.checkoutUrl;
+    
   }
 
   if (!hidratado) {
